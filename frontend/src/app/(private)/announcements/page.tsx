@@ -183,6 +183,11 @@ function formatScheduleWindow(a: Announcement): string {
   return "";
 }
 
+const dateAddedFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 /** Turn an ISO string from the API into a `<input type="datetime-local">`-friendly value. */
 function toLocalInput(iso: string | null): string {
   if (!iso) return "";
@@ -1063,6 +1068,12 @@ export default function AnnouncementsPage() {
               <TableHead className="text-admin-accent-text">Type</TableHead>
               <TableHead
                 className="cursor-pointer select-none text-admin-accent-text"
+                onClick={() => toggleSort("created_at")}
+              >
+                Date added{sortIndicator("created_at")}
+              </TableHead>
+              <TableHead
+                className="cursor-pointer select-none text-admin-accent-text"
                 onClick={() => toggleSort("end_date")}
               >
                 Schedule{sortIndicator("end_date")}
@@ -1086,14 +1097,14 @@ export default function AnnouncementsPage() {
           <TableBody>
             {isLoading ? (
               <TableRow className="border-admin-border">
-                <TableCell colSpan={10} className="h-32 text-center">
+                <TableCell colSpan={11} className="h-32 text-center">
                   <Loader2Icon className="mx-auto h-5 w-5 animate-spin text-admin-faint" />
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow className="border-admin-border">
                 <TableCell
-                  colSpan={10}
+                  colSpan={11}
                   className="h-32 text-center text-admin-faint"
                 >
                   <div className="flex flex-col items-center gap-2">
@@ -1115,6 +1126,7 @@ export default function AnnouncementsPage() {
                 const thumb = resolveMediaUrl(a.media_url);
                 const isVideo = a.media_type === "video";
                 const isSelected = selectedIds.has(a.announcement_id);
+                const dateAdded = a.created_at ? new Date(a.created_at) : null;
                 return (
                   <TableRow
                     key={a.announcement_id}
@@ -1184,6 +1196,13 @@ export default function AnnouncementsPage() {
                       <p className="mt-1 text-[11px] text-admin-faint">
                         {isVideo ? "Full clip" : `${a.duration_seconds}s on screen`}
                       </p>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      {dateAdded && Number.isFinite(dateAdded.getTime()) ? (
+                        <time dateTime={a.created_at}>{dateAddedFormat.format(dateAdded)}</time>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
