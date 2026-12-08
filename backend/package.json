@@ -11,7 +11,9 @@
     "migrate:undo": "sequelize-cli db:migrate:undo",
     "seed": "sequelize-cli db:seed:all",
     "seed:undo": "sequelize-cli db:seed:undo:all",
-    "seed:offices": "node scripts/seed-offices.js"
+    "seed:offices": "node scripts/seed-offices.js",
+    "test:audit": "node --test test/audit.integration.test.js",
+    "audit:maintenance": "node scripts/audit-maintenance.js"
   },
   "keywords": [],
   "author": "",

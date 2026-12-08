@@ -1,15 +1,17 @@
+const { revokeUserSessions } = require("../utils/auditSessions");
+const { beginAuditTransaction } = require("../utils/auditTransaction");
 const bcrypt = require("bcrypt");
 const { User } = require("../models");
 
 exports.changePassword = async (req, res) => {
-  const t = await User.sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const userId = req.user.user_id;
     const { current_password, new_password, confirm_password, confirm_change } =
       req.body;
 
-    
     if (!current_password || !new_password || !confirm_password) {
+      await t.rollback();
       return res.status(400).json({
         success: false,
         message: "Current, new, and confirm passwords are required",
@@ -18,6 +20,7 @@ exports.changePassword = async (req, res) => {
 
     // Require explicit confirmation
     if (confirm_change !== true) {
+      await t.rollback();
       return res.status(400).json({
         success: false,
         message:
@@ -27,6 +30,7 @@ exports.changePassword = async (req, res) => {
 
     // Minimum strength: at least 8 characters, not just spaces.
     if (typeof new_password !== "string" || new_password.trim().length < 8) {
+      await t.rollback();
       return res.status(400).json({
         success: false,
         message: "New password must be at least 8 characters.",
@@ -35,6 +39,7 @@ exports.changePassword = async (req, res) => {
 
     // Check if new and confirm password match
     if (new_password !== confirm_password) {
+      await t.rollback();
       return res.status(400).json({
         success: false,
         message: "New password and confirm password do not match",
@@ -85,6 +90,7 @@ exports.changePassword = async (req, res) => {
       { transaction: t }
     );
 
+    await revokeUserSessions(req, userId, t, true);
     await t.commit();
     return res.status(200).json({
       success: true,

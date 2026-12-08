@@ -53,6 +53,10 @@ const displayModeConfigSchema = Joi.object({
       "number.min": "Rotation must be at least 5 seconds.",
       "number.max": "Rotation must be at most 3600 seconds (1 hour).",
     }),
+  // "both" / "announcements_only": show the office guide when the floor has no announcements.
+  fallback_to_guide: Joi.boolean().optional().messages({
+    "boolean.base": "fallback_to_guide must be true or false.",
+  }),
 });
 
 // Allow a map of floor IDs to their display configurations.

@@ -1,3 +1,4 @@
+const { withAuditTransaction } = require("../utils/auditTransaction");
 const { AppSetting } = require("../models");
 const { emitSignageUpdate } = require("../utils/signageEvents");
 
@@ -78,12 +79,13 @@ const updateTheme = async (req, res) => {
 
     const merged = { ...DEFAULT_THEME, ...stored, ...clean };
 
-    if (row) {
-      row.value = merged;
-      await row.save();
-    } else {
-      await AppSetting.create({ key: THEME_KEY, value: merged });
-    }
+    await withAuditTransaction(req, (transaction) => {
+      if (row) {
+        row.value = merged;
+        return row.save({ transaction });
+      }
+      return AppSetting.create({ key: THEME_KEY, value: merged }, { transaction });
+    });
 
     emitSignageUpdate(req, { scope: "theme" });
 
@@ -106,7 +108,9 @@ const updateTheme = async (req, res) => {
  */
 const resetTheme = async (req, res) => {
   try {
-    await AppSetting.destroy({ where: { key: THEME_KEY } });
+    await withAuditTransaction(req, (transaction) =>
+      AppSetting.destroy({ where: { key: THEME_KEY }, transaction })
+    );
     emitSignageUpdate(req, { scope: "theme" });
     res
       .status(200)
@@ -128,11 +132,34 @@ const resetTheme = async (req, res) => {
  * `rotation_seconds` is only consulted when `mode === "both"`. Clamped to
  * a sensible range in the validator so a `1` doesn't burn CPU on every
  * kiosk.
+ *
+ * `fallback_to_guide` ("both" and "announcements_only"): when the floor has
+ * no announcements to play, show the office guide instead of an empty
+ * "No announcements" screen. Defaults to true, also for floors saved before
+ * the option existed.
  */
 const DEFAULT_DISPLAY_MODE = Object.freeze({
   mode: "guide_only",
   rotation_seconds: 60,
+  fallback_to_guide: true,
 });
+
+/** Fill defaults and fix invalid values in one floor's config. */
+const normalizeDisplayMode = (config) => {
+  const merged = { ...DEFAULT_DISPLAY_MODE, ...(config || {}) };
+  if (!ALLOWED_MODES.has(merged.mode)) merged.mode = DEFAULT_DISPLAY_MODE.mode;
+  if (
+    typeof merged.rotation_seconds !== "number" ||
+    !Number.isFinite(merged.rotation_seconds) ||
+    merged.rotation_seconds < 5
+  ) {
+    merged.rotation_seconds = DEFAULT_DISPLAY_MODE.rotation_seconds;
+  }
+  if (typeof merged.fallback_to_guide !== "boolean") {
+    merged.fallback_to_guide = DEFAULT_DISPLAY_MODE.fallback_to_guide;
+  }
+  return merged;
+};
 
 const ALLOWED_MODES = new Set(["guide_only", "announcements_only", "both"]);
 
@@ -146,7 +173,12 @@ const getPublicDisplayMode = async (req, res) => {
     const stored = (row && row.value) || {};
 
     if (req.query.all === "true") {
-      return res.status(200).json({ success: true, data: stored });
+      // Per-floor map; fill defaults so older rows report fallback_to_guide.
+      const all = {};
+      for (const [floorId, config] of Object.entries(stored)) {
+        if (config && typeof config === "object") all[floorId] = normalizeDisplayMode(config);
+      }
+      return res.status(200).json({ success: true, data: all });
     }
 
     const floor_id = req.query.floor_id;
@@ -157,16 +189,7 @@ const getPublicDisplayMode = async (req, res) => {
       floorConfig = stored; // Legacy fallback
     }
 
-    const merged = { ...DEFAULT_DISPLAY_MODE, ...floorConfig };
-    if (!ALLOWED_MODES.has(merged.mode)) merged.mode = DEFAULT_DISPLAY_MODE.mode;
-    if (
-      typeof merged.rotation_seconds !== "number" ||
-      !Number.isFinite(merged.rotation_seconds) ||
-      merged.rotation_seconds < 5
-    ) {
-      merged.rotation_seconds = DEFAULT_DISPLAY_MODE.rotation_seconds;
-    }
-    return res.status(200).json({ success: true, data: merged });
+    return res.status(200).json({ success: true, data: normalizeDisplayMode(floorConfig) });
   } catch (err) {
     console.error("getPublicDisplayMode error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -185,24 +208,16 @@ const updateDisplayMode = async (req, res) => {
     const clean = {};
     for (const [floorId, config] of Object.entries(incoming)) {
       if (typeof config !== "object" || config === null) continue;
-      const merged = { ...DEFAULT_DISPLAY_MODE, ...config };
-      if (!ALLOWED_MODES.has(merged.mode)) merged.mode = DEFAULT_DISPLAY_MODE.mode;
-      if (
-        typeof merged.rotation_seconds !== "number" ||
-        !Number.isFinite(merged.rotation_seconds) ||
-        merged.rotation_seconds < 5
-      ) {
-        merged.rotation_seconds = DEFAULT_DISPLAY_MODE.rotation_seconds;
-      }
-      clean[floorId] = merged;
+      clean[floorId] = normalizeDisplayMode(config);
     }
 
-    if (row) {
-      row.value = clean;
-      await row.save();
-    } else {
-      await AppSetting.create({ key: DISPLAY_MODE_KEY, value: clean });
-    }
+    await withAuditTransaction(req, (transaction) => {
+      if (row) {
+        row.value = clean;
+        return row.save({ transaction });
+      }
+      return AppSetting.create({ key: DISPLAY_MODE_KEY, value: clean }, { transaction });
+    });
 
     emitSignageUpdate(req, { scope: "display_mode" });
 
@@ -223,7 +238,9 @@ const updateDisplayMode = async (req, res) => {
  */
 const resetDisplayMode = async (req, res) => {
   try {
-    await AppSetting.destroy({ where: { key: DISPLAY_MODE_KEY } });
+    await withAuditTransaction(req, (transaction) =>
+      AppSetting.destroy({ where: { key: DISPLAY_MODE_KEY }, transaction })
+    );
     emitSignageUpdate(req, { scope: "display_mode" });
     return res.status(200).json({
       success: true,

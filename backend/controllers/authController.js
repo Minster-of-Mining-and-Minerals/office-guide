@@ -1,125 +1,81 @@
-const { User, Role, RolePermission, Permission } = require("../models");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const { randomUUID } = require("node:crypto");
+const { User, sequelize, Sequelize } = require("../models");
+const { getRoles } = require("../utils/accessGrants");
+const { withAuditTransaction } = require("../utils/auditTransaction");
+const { writeAuditEvent } = require("../utils/auditService");
 
-const login = async (req, res) => {
-  try {
-    const rawEmail = (req.body?.email || "").trim().toLowerCase();
-    const password = String(req.body?.password || "").trim();
+function authEvent(name, action, actor, extra = {}) {
+  return { name, action, actor, category: "security", module: "authentication", resource: "users", ...extra };
+}
 
-    if (!rawEmail || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
-    }
+async function login(req, res) {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "").trim();
+  if (!email || !password) return res.status(400).json({ message: "Email and password are required" });
 
-    const user = await User.findOne({ where: { email: rawEmail } });
+  const user = await User.findOne({ where: { email } });
+  if (!user || !await bcrypt.compare(password, user.password)) {
+    req.auditErrorCode = "INVALID_CREDENTIALS";
+    return res.status(401).json({ message: "Invalid email or password" });
+  }
+  if (!user.is_active) {
+    req.auditErrorCode = "ACCOUNT_INACTIVE";
+    return res.status(403).json({ message: "User is inactive" });
+  }
 
-    if (!user) {
-      console.warn(`[auth.login] No user found for email: '${rawEmail}'`);
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
-    if (!user.is_active) {
-      console.warn(`[auth.login] User '${rawEmail}' is inactive`);
-      return res.status(403).json({ message: "User is inactive" });
-    }
-
-    // Compare password
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      console.warn(`[auth.login] Password mismatch for user '${rawEmail}'`);
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
-    // Fetch user roles separately to avoid complex nested include failures
-    let roles = [];
-    try {
-      if (typeof user.getRoles === "function") {
-        roles = await user.getRoles({
-          include: [
-            {
-              model: RolePermission,
-              as: "rolePermissions",
-              required: false,
-              include: [
-                {
-                  model: Permission,
-                  as: "permission",
-                  required: false,
-                },
-              ],
-            },
-          ],
-        });
-      }
-    } catch (e) {
-      console.warn("[auth.login] Failed to fetch roles:", e.message);
-    }
-
-    // ===== Clean roles + permissions for token use =====
-    const userRoles = (roles || []).map((role) => ({
-      role_id: role.role_id,
-      name: role.name,
-      permissions: (role.rolePermissions || [])
-        .map((rp) => ({
-          permission_id: rp.permission_id,
-          resource: rp.permission?.resource,
-          action: rp.permission?.action,
-        }))
-        .filter((p) => p.resource && p.action),
-    }));
-
-    // ===== Generate JWT Token =====
-    const jwtSecret = process.env.JWT_SECRET || "default-jwt-secret-change-in-production";
-    const token = jwt.sign(
-      {
-        user_id: user.user_id,
-        email: user.email,
-        roles: userRoles.map((r) => r.name),
-        permissions: userRoles.flatMap((r) => r.permissions),
-      },
-      jwtSecret,
-      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
-    );
-
-    // Update last login
-    await User.update(
-      { last_login_at: new Date() },
-      { where: { user_id: user.user_id } }
-    ).catch(() => {});
-
-    return res.status(200).json({
-      success: true,
-      message: "Login successful",
-      token,
-      data: {
-        user: {
-          user_id: user.user_id,
-          full_name: user.full_name,
-          email: user.email,
-          phone_number: user.phone_number,
-          profile_image: user.profile_image,
-          is_first_logged_in: user.is_first_logged_in,
-        },
-        roles: userRoles,
-      },
+  const roles = await getRoles(user.user_id);
+  const id = randomUUID();
+  const token = jwt.sign(
+    { user_id: user.user_id, email: user.email },
+    process.env.JWT_SECRET,
+    { jwtid: id, expiresIn: process.env.JWT_EXPIRES_IN || "7d", algorithm: "HS256" }
+  );
+  req.auditSession = { id };
+  const actor = { user_id: user.user_id, full_name: user.full_name, roles };
+  await withAuditTransaction(req, async (transaction) => {
+    await sequelize.query("INSERT INTO audit_sessions (id, user_id, expires_at) VALUES ($id, $user, $expires)", {
+      bind: { id, user: user.user_id, expires: new Date(jwt.decode(token).exp * 1000) },
+      transaction,
     });
-  } catch (error) {
-    console.error("[auth.login] Error:", error);
-    res
-      .status(500)
-      .json({ message: "Internal server error", error: error.message });
-  }
-};
+    await user.update({ last_login_at: new Date() }, { transaction });
+    await writeAuditEvent(req, authEvent("auth.login.success", "login", actor, {
+      description: "Signed in", httpStatus: 200,
+    }), transaction);
+  }, actor);
 
-// Logout (token invalidation example using a blacklist)
-const logout = async (req, res) => {
-  try {
-    res.status(200).json({ message: "Logout successful" });
-  } catch (error) {
-    res
-      .status(500)
-      .json({ message: "Internal server error", error: error.message });
-  }
-};
+  return res.status(200).json({
+    success: true,
+    message: "Login successful",
+    token,
+    data: {
+      user: {
+        user_id: user.user_id, full_name: user.full_name, email: user.email,
+        phone_number: user.phone_number, profile_image: user.profile_image,
+        is_first_logged_in: user.is_first_logged_in,
+      },
+      roles,
+    },
+  });
+}
+
+async function logout(req, res) {
+  await withAuditTransaction(req, async (transaction) => {
+    if (req.auditSession) {
+      const [revoked] = await sequelize.query(`
+        UPDATE audit_sessions SET revoked_at = now()
+        WHERE id = $id AND revoked_at IS NULL RETURNING id
+      `, { bind: { id: req.auditSession.id }, type: Sequelize.QueryTypes.SELECT, transaction });
+      if (revoked) await writeAuditEvent(req, authEvent("auth.session_revoked", "revoke", req.user, {
+        description: "Session revoked on sign-out",
+      }), transaction);
+    }
+    await writeAuditEvent(req, authEvent("auth.logout", "logout", req.user, {
+      description: "Signed out", httpStatus: 200,
+    }), transaction);
+  });
+  res.json({ success: true, message: "Logout successful" });
+}
 
 module.exports = { login, logout };

@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { auditOriginHeaders } from "@/lib/auditOrigin";
 import NextAuth from "next-auth";
 import authConfig from "./auth.config";
 import { JWT } from "next-auth/jwt";
@@ -15,6 +17,23 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   pages: {
     signIn: "/login",
     error: "/login",
+  },
+  events: {
+    async signOut(message) {
+      const token = "token" in message ? message.token?.accessToken : undefined;
+      if (!token) return;
+      try {
+        const api = process.env.INTERNAL_API_URL ||
+          (process.env.NEXT_PUBLIC_BASE_URL?.startsWith("http")
+            ? process.env.NEXT_PUBLIC_BASE_URL : "http://backend:4001/api");
+        const result = await fetch(`${api}/auth/logout`, {
+          method: "POST", headers: { Authorization: `Bearer ${token}`, ...auditOriginHeaders(await headers()) }, signal: AbortSignal.timeout(5000),
+        });
+        if (!result.ok && result.status !== 401) console.error("Backend sign-out could not be recorded");
+      } catch {
+        console.error("Backend sign-out could not be reached");
+      }
+    },
   },
   callbacks: {
     async jwt({ token, user, trigger, session }) {

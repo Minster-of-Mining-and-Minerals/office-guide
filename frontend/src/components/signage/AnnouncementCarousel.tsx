@@ -153,6 +153,26 @@ export function AnnouncementCarousel({
 
   const src = resolveMediaUrl(current.media_url as string);
 
+  // Only one announcement and nothing to hand back to (the "Announcements"
+  // mode): a lone video loops forever. Before, `advance()` went from index 0
+  // to 0, React kept the same <video>, and it froze on its last frame.
+  // In "Both" mode `onCycleComplete` is set, so a lone video plays once and
+  // the screen returns to the office guide as intended.
+  const loopSingleVideo = announcements.length === 1 && !onCycleComplete;
+
+  const handleVideoEnded = () => {
+    if (announcements.length === 1 && !cycleCompleteRef.current) {
+      // Safety net in case `loop` is ignored: restart the same video.
+      const v = videoRef.current;
+      if (v) {
+        v.currentTime = 0;
+        void v.play().catch(() => {});
+      }
+      return;
+    }
+    advance();
+  };
+
   return (
     <div className="w-screen h-screen bg-black overflow-hidden relative">
       {current.media_type === "image" ? (
@@ -176,7 +196,8 @@ export function AnnouncementCarousel({
           muted={!current.audio_enabled}
           playsInline
           controls={false}
-          onEnded={advance}
+          loop={loopSingleVideo}
+          onEnded={handleVideoEnded}
           onError={() => {
             // If a video fails to load, advance so a broken file can't
             // wedge the carousel forever.

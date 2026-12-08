@@ -1,3 +1,4 @@
+const { withAuditTransaction } = require("../utils/auditTransaction");
 
 
 const { User, Role, UserRoles } = require("../models");
@@ -6,7 +7,7 @@ const { v4: uuidv4 } = require("uuid");
 
 const assignRolesToUser = async (req, res) => {
   try {
-    const { user_id, role_ids, assigned_by } = req.body;
+    const { user_id, role_ids } = req.body;
 
     // Validate user
     const user = await User.findByPk(user_id);
@@ -23,23 +24,23 @@ const assignRolesToUser = async (req, res) => {
     }
 
     // Assign roles
-    const assignments = roles.map((role) =>
-      UserRoles.create({
-        user_role_id: uuidv4(),
-        user_id: user.user_id,
-        user_type: user.user_type_id, 
-        role_id: role.role_id,
-        assigned_by: assigned_by || null,
-        assigned_at: new Date(),
-        is_active: true,
-      })
-    );
+    const assignments = roles.map((role) => ({
+      user_role_id: uuidv4(),
+      user_id: user.user_id,
+      role_id: role.role_id,
+      assigned_by: req.user.user_id,
+      assigned_at: new Date(),
+      is_active: true,
+    }));
 
-    await Promise.all(assignments);
+    await withAuditTransaction(req, (transaction) =>
+      UserRoles.bulkCreate(assignments, { transaction })
+    );
 
     // Fetch user with roles
     const userWithRoles = await User.findOne({
       where: { user_id: user.user_id },
+      attributes: { exclude: ["password"] },
       include: {
         model: Role,
         as: "roles",
@@ -74,7 +75,9 @@ const removeRoleFromUser = async (req, res) => {
     }
 
     assignment.is_active = false;
-    await assignment.save();
+    await withAuditTransaction(req, (transaction) =>
+      assignment.save({ transaction })
+    );
 
     return res.status(200).json({ message: "Role removed from user successfully." });
   } catch (error) {

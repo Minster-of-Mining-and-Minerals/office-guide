@@ -1,10 +1,11 @@
+const { revokeUserSessions } = require("../utils/auditSessions");
+const { beginAuditTransaction } = require("../utils/auditTransaction");
 const {
   User,
   UserType,
   UserPosition,
   Role,
   UserRoles,
-  sequelize,
 } = require("../models");
 const { v4: uuidv4, validate: isUuid } = require("uuid");
 const { Op } = require("sequelize");
@@ -71,7 +72,7 @@ const getUserPositions = async (req, res) => {
 };
 
 const createUser = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { full_name, email, user_type_id, role_ids, phone_number } = req.body;
 
@@ -112,12 +113,7 @@ const createUser = async (req, res) => {
       }
     }
 
-    // ====== Generate password ======
-    // Dev default — every newly created user starts with the literal
-    // password "password" so QA can log in as any of them without
-    // needing the email delivery pipeline to be online. Swap to
-    // `generateRandomPassword()` before a production deploy.
-    const password = "password";
+    const password = generateRandomPassword();
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // ====== Create User ======
@@ -206,7 +202,7 @@ const createUser = async (req, res) => {
 const updateUser = async (req, res) => {
   // console.log("update user reached")
 
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { id: user_id } = req.params;
     const {
@@ -303,6 +299,7 @@ const updateUser = async (req, res) => {
       await UserRoles.bulkCreate(roleAssignments, { transaction: t });
     }
 
+    if (is_active === false) await revokeUserSessions(req, user.user_id, t);
     await t.commit();
 
     const updated = await User.findByPk(user_id, {
@@ -453,7 +450,7 @@ const getUserById = async (req, res) => {
 };
 
 const deleteUser = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { id } = req.params;
 
@@ -479,6 +476,7 @@ const deleteUser = async (req, res) => {
       { is_active: false, updated_at: new Date() },
       { transaction: t }
     );
+    await revokeUserSessions(req, user.user_id, t);
     await t.commit();
 
     return res.status(200).json({
@@ -495,7 +493,7 @@ const deleteUser = async (req, res) => {
   }
 };
 const toggleUserActiveStatus = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { id } = req.params;
     const { is_active } = req.body; // expect boolean true/false
@@ -529,6 +527,7 @@ const toggleUserActiveStatus = async (req, res) => {
       { is_active, updated_at: new Date() },
       { transaction: t }
     );
+    if (!is_active) await revokeUserSessions(req, user.user_id, t);
     await t.commit();
 
     return res.status(200).json({
@@ -547,7 +546,7 @@ const toggleUserActiveStatus = async (req, res) => {
 };
 
 const resetUserPassword = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { id } = req.params;
 
@@ -575,12 +574,14 @@ const resetUserPassword = async (req, res) => {
     await user.update(
       {
         password: hashedPassword,
-        is_first_logged_in: false,
+        password_changed_at: new Date(),
+        is_first_logged_in: true,
         updated_at: new Date(),
       },
       { transaction: t }
     );
 
+    await revokeUserSessions(req, user.user_id, t);
     await t.commit();
 
     // Send email notification
@@ -602,7 +603,7 @@ const resetUserPassword = async (req, res) => {
         "Password reset successfully. The new password has been sent via email.",
     });
   } catch (error) {
-    await t.rollback();
+    if (!t.finished) await t.rollback();
     return res.status(500).json({
       success: false,
       message: "Error resetting user password",

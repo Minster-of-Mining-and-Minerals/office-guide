@@ -78,6 +78,9 @@ export const baseApi = createApi({
     "Theme",
     "Announcements",
     "DisplayMode",
+    "AuditAlerts",
+    "AuditExports",
+    "AuditPolicy",
   ],
   endpoints: () => ({}),
 });

@@ -30,3 +30,5 @@ logs/
 /.impeccable/live/sessions/
 /.impeccable/live/cache/
 /.impeccable/assets/
+# Private audit export artifacts
+/backend/private/audit-exports/

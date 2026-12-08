@@ -66,7 +66,7 @@ services:
       APP_TIMEZONE: ${APP_TIMEZONE:-Africa/Addis_Ababa}
       RUN_DB_MIGRATIONS: ${RUN_DB_MIGRATIONS:-true}
       RUN_DB_SEEDERS: ${RUN_DB_SEEDERS:-false}
-      JWT_SECRET: ${JWT_SECRET:-default-jwt-secret-change-in-production}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRATION_TIME: ${JWT_EXPIRATION_TIME:-12h}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       EMAIL_SERVICE: ${EMAIL_SERVICE:-gmail}
@@ -79,6 +79,7 @@ services:
     volumes:
       - backend_uploads:/app/uploads
       - backend_public_uploads:/app/public/uploads
+      - audit_exports:/app/private/audit-exports
     depends_on:
       db:
         condition: service_healthy
@@ -170,6 +171,7 @@ volumes:
   postgres_data:
   backend_uploads:
   backend_public_uploads:
+  audit_exports:
 
 networks:
   app-network:

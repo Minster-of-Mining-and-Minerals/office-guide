@@ -24,12 +24,19 @@ const officeRoutes = require("./routers/officeRoutes");
 const signageRoutes = require("./routers/signageRoutes");
 const settingsRoutes = require("./routers/settingsRoutes");
 const announcementRoutes = require("./routers/announcementRoutes");
+const auditLogRoutes = require("./routers/auditLogRoutes");
+const { authenticateToken, checkPermission } = require("./middlewares/authMiddleware");
+const { authorizeWrites } = require("./middlewares/auditAccess");
+const { attachAuditContext } = require("./utils/auditContext");
+const { observeApiOutcome, writeAuditEvent } = require("./utils/auditService");
+const { startAuditWorker } = require("./utils/auditWorker");
 
 // const issueFileAttachmentRoutes = require("./routers/issueAttachmentRoutes");
 // const fileAttachmentRoutes = require("./routers/attachementRoutes");
 
 const app = express();
 const appServer = http.createServer(app);
+app.use("/api", attachAuditContext, observeApiOutcome);
 
 app.use(
   express.json({
@@ -99,6 +106,7 @@ sequelize
   .then(async () => {
     console.log(" Database connected successfully");
     await ensureAdminUser();
+    startAuditWorker();
   })
   .catch((err) => console.error(" Database connection error:", err));
 
@@ -107,15 +115,41 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // ================== API Routes go here ==================
 
+app.use("/api/auth", authRoute);
+app.use("/api/change-password", changePasswordRoutes);
+app.use("/api/audit-logs", auditLogRoutes);
+
+// Attribute application writes to the verified account while keeping public reads available.
+const writeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+app.use("/api", (req, res, next) => {
+  return writeMethods.has(req.method) ? authenticateToken(req, res, next) : next();
+});
+
+app.use("/api/users", (req, res, next) => {
+  if (req.method !== "GET" || req.path === "/profile/me") return next();
+  return authenticateToken(req, res, () => checkPermission("users", "manage")(req, res, async () => {
+    try {
+      const recordId = /^[a-f0-9-]{36}$/i.test(req.path.slice(1)) ? req.path.slice(1) : undefined;
+      await writeAuditEvent(req, {
+        name: "user.directory_viewed", action: "view", module: "users", category: "security",
+        resource: recordId ? "users" : "user_directory", recordId,
+        description: "Accessed user directory information",
+      });
+      next();
+    } catch (error) {
+      next(error);
+    }
+  }));
+});
 app.use("/api/users", userRoute);
 app.use("/api/roles", roleRoute);
 app.use("/api/user-roles", userRoleRoute);
-app.use("/api/auth", authRoute);
-app.use("/api/change-password", changePasswordRoutes);
 app.use("/api/permissions", permissionRoute);
 
-app.use("/api/floors", floorRoutes);
-app.use("/api/offices", officeRoutes);
+app.use("/api/floors", authorizeWrites("floors"), floorRoutes);
+app.use("/api/offices", authorizeWrites("offices"), officeRoutes);
+app.use("/api/settings", authorizeWrites("appearance"));
+app.use("/api/announcements", authorizeWrites("appearance"));
 app.use("/api", signageRoutes);
 app.use("/api", settingsRoutes);
 app.use("/api", announcementRoutes);
@@ -203,7 +237,7 @@ const broadcastIo = {
 };
 app.set("socketio", broadcastIo);
 
-module.exports = { appServer, io, onlineUsers };
+module.exports = { appServer, io, onlineUsers, legacySocketServer, legacyIo };
 
 // Expose the server using
 // cloudflared tunnel --url http://localhost:4001

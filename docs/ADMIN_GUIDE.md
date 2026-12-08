@@ -89,10 +89,29 @@ Open **Display**. Each floor has its own setting:
 1. Use **Set all floors** to give every floor the same mode,
    **or** change the mode only on the floors you want.
 2. For **Both, alternating**, set **Guide for … s** (how long the office guide stays before the announcements).
-3. Click the **eye** next to a floor to see it in the **Live preview** on the right.
-4. Click **Save floor settings**. Changed floors have a yellow mark until you save.
+3. For **Both, alternating** and **Announcements**, a checkbox under the floor
+   decides what happens when the floor has **nothing to play**: no announcements
+   for it, all hidden, or all past their end date. It is ticked by default.
+   - **Both, alternating**, *"…show only the office guide"*:
+     - **Ticked:** the screen stays on the office guide.
+     - **Unticked:** it shows "No announcements to show" for the timer's length, then the guide.
+   - **Announcements**, *"…show the office guide instead"*:
+     - **Ticked:** the screen shows the office guide.
+     - **Unticked:** it shows the "No announcements to show" page until a new announcement is available.
+   - Either way, when an announcement becomes available again (added, start date
+     reached, or switched on), the screen goes back to playing it by itself.
+   - When an announcement's **end date** passes, screens stop it within about a minute.
+   - **Videos:** if a video is the only announcement on an **Announcements** floor, it
+     plays again and again without stopping. On a **Both, alternating** floor it plays
+     once, then the office guide shows for the timer's length, then the video again.
+4. Click the **eye** next to a floor to see it in the **Live preview** on the right.
+5. Click **Save floor settings**. Changed floors have a yellow mark until you save.
 
 ![Display: setting the 2nd Floor to Both](admin-guide/how-display-1-set.png)
+
+![Display: the "no announcements" option; the preview shows "office guide only"](admin-guide/how-display-fallback.png)
+
+![Display: a floor on "Announcements" with nothing to play shows the office guide instead](admin-guide/how-display-fallback-announcements.png)
 
 **Which announcements a floor plays** is decided in two places:
 - the floors you ticked on each announcement (Task 2, step 4), and
@@ -119,6 +138,11 @@ After saving, check in any of these ways:
 
 ![Announcements on the 2nd Floor](admin-guide/how-ann-4-saved.png)
 
+   Click a picture in the **Preview** column to see the full image, or to play the
+   video with sound and controls. Close it with **×** or **Esc**.
+
+![Viewing an announcement video from the Preview column](admin-guide/how-ann-viewer-video.png)
+
 3. **Open the floor's screen** in your browser, for example
    http://10.100.14.6:3001/floor/2. Type the office name in the search box to find a
    new office.
@@ -139,6 +163,9 @@ After saving, check in any of these ways:
 - For announcements, check the **Status** column, the **On kiosks** switch, the ticked
   floors, and the start date.
 - Check that the floor's **Display** mode includes announcements.
+- A "Both, alternating" or "Announcements" floor that only shows the office guide
+  usually has no announcements to play. Check the Announcements list with that
+  floor's chip selected.
 - As a last resort, refresh the screen's browser (**F5**).
 
 ---

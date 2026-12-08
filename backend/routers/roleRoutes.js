@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protectIdentityWrite } = require("../middlewares/auditAccess");
+const identityWrite = protectIdentityWrite("roles");
 
 const {
   validateCreateRole,
@@ -16,11 +18,11 @@ const {
   deleteRole,
 } = require("../controllers/roleController");
 
-router.post("/", validateCreateRole, createRole);
+router.post("/", identityWrite, validateCreateRole, createRole);
 router.get("/", getRoles);
 router.get("/:id", getRoleById);
-router.put("/:id", validateUpdateRole, updateRole);
-router.delete("/:id", deleteRole);
+router.put("/:id", identityWrite, validateUpdateRole, updateRole);
+router.delete("/:id", identityWrite, deleteRole);
 
 /**
  * @swagger

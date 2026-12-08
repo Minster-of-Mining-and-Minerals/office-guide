@@ -25,7 +25,6 @@ module.exports = (sequelize, DataTypes) => {
       resource: {
         type: DataTypes.STRING(100),
         allowNull: false,
-        unique: true,
       },
       action: {
         type: DataTypes.STRING(100),
@@ -50,6 +49,7 @@ module.exports = (sequelize, DataTypes) => {
       sequelize,
       modelName: "Permission",
       tableName: "permissions",
+      indexes: [{ unique: true, fields: ["resource", "action"] }],
       timestamps: false,
       underscored: true,
     }

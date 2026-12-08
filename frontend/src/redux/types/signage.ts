@@ -181,6 +181,11 @@ export interface DisplayMode {
   mode: DisplayModeValue;
   /** Seconds between guide/announcement swap when mode === "both". */
   rotation_seconds: number;
+  /**
+   * "both" and "announcements_only": when the floor has no announcements to
+   * play, show the office guide instead. Missing = true (the server default).
+   */
+  fallback_to_guide?: boolean;
 }
 
 export type DisplayModeUpdatePayload = Partial<DisplayMode>;

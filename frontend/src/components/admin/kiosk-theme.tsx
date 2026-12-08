@@ -556,7 +556,23 @@ export function KioskPreview({
   if (view === "detail") body = detail;
   else if (compact) body = guide(2);
   else if (mode.mode === "guide_only") body = guide(6);
+  else if (mode.mode === "announcements_only" && mode.fallback_to_guide !== false && annData && !announcement)
+    // "Announcements" with nothing to play: the kiosk shows the office guide instead.
+    body = (
+      <div style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden", paddingTop: "4cqw" }}>
+        <PreviewLabel>No announcements · office guide instead</PreviewLabel>
+        {guide(6)}
+      </div>
+    );
   else if (mode.mode === "announcements_only") body = ann;
+  else if (mode.fallback_to_guide !== false && annData && !announcement)
+    // "Both" with nothing to play: the kiosk stays on the office guide.
+    body = (
+      <div style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden", paddingTop: "4cqw" }}>
+        <PreviewLabel>No announcements · office guide only</PreviewLabel>
+        {guide(6)}
+      </div>
+    );
   else
     body = (
       <div style={{ flex: 1, display: "grid", gridTemplateColumns: "1fr 1fr", minHeight: 0 }}>

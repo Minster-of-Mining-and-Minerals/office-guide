@@ -8,6 +8,7 @@ import { Loader2Icon } from "lucide-react";
 import { OfficeGuideView } from "@/components/signage/OfficeGuideView";
 import { AnnouncementCarousel } from "@/components/signage/AnnouncementCarousel";
 import { useGetPublicDisplayModeQuery } from "@/redux/api/displayModeApi";
+import { useGetPublicAnnouncementsQuery } from "@/redux/api/announcementApi";
 import { useGetAllFloorsQuery } from "@/redux/api/floorApi";
 import { baseApi } from "@/redux/baseApi";
 import type { Floor } from "@/redux/types/signage";
@@ -69,13 +70,20 @@ export function PublicKiosk({ initialFloor }: { initialFloor?: number }) {
   }
 
   if (displayMode.mode === "announcements_only") {
-    return <AnnouncementCarousel floorId={floorId} />;
+    return (
+      <AnnouncementsOnly
+        fallbackToGuide={displayMode.fallback_to_guide !== false}
+        initialFloor={initialFloor}
+        floorId={floorId}
+      />
+    );
   }
 
   if (displayMode.mode === "both") {
     return (
       <BothModeSwitcher
         rotationSeconds={Math.max(5, displayMode.rotation_seconds ?? 60)}
+        fallbackToGuide={displayMode.fallback_to_guide !== false}
         initialFloor={initialFloor}
         floorId={floorId}
       />
@@ -85,15 +93,84 @@ export function PublicKiosk({ initialFloor }: { initialFloor?: number }) {
   return <OfficeGuideView initialFloor={initialFloor} />;
 }
 
-function BothModeSwitcher({ rotationSeconds, initialFloor, floorId }: { rotationSeconds: number; initialFloor?: number; floorId?: string }) {
+/**
+ * "Announcements" only. When the floor has nothing to play and
+ * fallbackToGuide is on, show the office guide instead of the empty
+ * "No announcements" screen; switch back as soon as one is available
+ * (live updates + the one-minute re-check keep the list fresh).
+ */
+function AnnouncementsOnly({
+  fallbackToGuide,
+  initialFloor,
+  floorId,
+}: {
+  fallbackToGuide: boolean;
+  initialFloor?: number;
+  floorId?: string;
+}) {
+  // Same query (and cache) as the carousel, so this adds no extra requests.
+  const { data: annData } = useGetPublicAnnouncementsQuery(
+    floorId ? { floor_id: floorId } : undefined,
+    { pollingInterval: 60_000, refetchOnMountOrArgChange: true }
+  );
+  const playableCount = (annData?.announcements ?? []).filter(
+    (a) => a.media_url && a.media_type
+  ).length;
+  if (fallbackToGuide && annData !== undefined && playableCount === 0) {
+    return <OfficeGuideView initialFloor={initialFloor} />;
+  }
+  return <AnnouncementCarousel floorId={floorId} />;
+}
+
+/**
+ * "Both, alternating": office guide for `rotationSeconds`, then one pass of
+ * the announcement carousel, then back to the guide.
+ *
+ * When the floor has nothing to play:
+ *   - fallbackToGuide (default): stay on the office guide and check again
+ *     each time the guide timer ends, so new announcements start by themselves.
+ *   - otherwise: show the carousel's "No announcements" screen for one
+ *     rotation, then return to the guide (it used to get stuck there).
+ */
+function BothModeSwitcher({
+  rotationSeconds,
+  fallbackToGuide,
+  initialFloor,
+  floorId,
+}: {
+  rotationSeconds: number;
+  fallbackToGuide: boolean;
+  initialFloor?: number;
+  floorId?: string;
+}) {
   const [showing, setShowing] = useState<"guide" | "announcements">("guide");
+  // Bumped to restart the guide timer when we decide to stay on the guide.
+  const [guideRound, setGuideRound] = useState(0);
   const guideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Same query (and cache) as the carousel, so this adds no extra requests.
+  const { data: annData } = useGetPublicAnnouncementsQuery(
+    floorId ? { floor_id: floorId } : undefined,
+    { pollingInterval: 60_000, refetchOnMountOrArgChange: true }
+  );
+  const loaded = annData !== undefined;
+  const playableCount = (annData?.announcements ?? []).filter(
+    (a) => a.media_url && a.media_type
+  ).length;
+  const playableRef = useRef(playableCount);
+  playableRef.current = playableCount;
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
 
   useEffect(() => {
     if (showing !== "guide") return;
     if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
     guideTimerRef.current = setTimeout(() => {
-      setShowing("announcements");
+      if (fallbackToGuide && loadedRef.current && playableRef.current === 0) {
+        setGuideRound((n) => n + 1); // nothing to play: stay on the guide
+      } else {
+        setShowing("announcements");
+      }
     }, rotationSeconds * 1000);
     return () => {
       if (guideTimerRef.current) {
@@ -101,7 +178,18 @@ function BothModeSwitcher({ rotationSeconds, initialFloor, floorId }: { rotation
         guideTimerRef.current = null;
       }
     };
-  }, [showing, rotationSeconds]);
+  }, [showing, rotationSeconds, fallbackToGuide, guideRound]);
+
+  // On the carousel with nothing to play (e.g. the last one just ended).
+  useEffect(() => {
+    if (showing !== "announcements" || !loaded || playableCount > 0) return;
+    if (fallbackToGuide) {
+      setShowing("guide");
+      return;
+    }
+    const t = setTimeout(() => setShowing("guide"), rotationSeconds * 1000);
+    return () => clearTimeout(t);
+  }, [showing, loaded, playableCount, fallbackToGuide, rotationSeconds]);
 
   const handleCycleComplete = useCallback(() => {
     setShowing("guide");

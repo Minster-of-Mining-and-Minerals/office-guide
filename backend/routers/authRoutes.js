@@ -1,3 +1,5 @@
+const { authenticateToken } = require("../middlewares/authMiddleware");
+const { limitAuditRequests } = require("../middlewares/auditAccess");
 const express = require("express");
 const router = express.Router();
 const authController = require("../controllers/authController");
@@ -37,7 +39,7 @@ const { validateLogin } = require("../validators/authValidator");
  *       401:
  *         description: Invalid credentials
  */
-router.post("/login", validateLogin, authController.login);
+router.post("/login", limitAuditRequests({ max: 60, windowSeconds: 60 }), validateLogin, authController.login);
 
 /**
  * @swagger
@@ -49,6 +51,6 @@ router.post("/login", validateLogin, authController.login);
  *       200:
  *         description: Logout successful
  */
-router.post("/logout", authController.logout);
+router.post("/logout", authenticateToken, authController.logout);
 
 module.exports = router;

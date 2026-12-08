@@ -42,6 +42,7 @@ import {
   Loader2Icon,
   MegaphoneIcon,
   PencilIcon,
+  PlayIcon,
   PlusIcon,
   Trash2Icon,
   UploadCloudIcon,
@@ -559,6 +560,8 @@ export default function AnnouncementsPage() {
   const submitting = creating || updating;
 
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
+  // Full-size viewer opened from the Preview column.
+  const [viewing, setViewing] = useState<Announcement | null>(null);
   const [deleteAnn, { isLoading: deleting }] = useDeleteAnnouncementMutation();
 
   // Multi-select state for the bulk actions bar. Cleared automatically when
@@ -1137,7 +1140,14 @@ export default function AnnouncementsPage() {
                       />
                     </TableCell>
                     <TableCell>
-                      <div className="h-12 w-16 rounded-lg overflow-hidden border border-admin-active/25 bg-black/70 flex items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() => thumb && setViewing(a)}
+                        disabled={!thumb}
+                        aria-label={`View ${isVideo ? "video" : "image"}: ${a.title}`}
+                        title={thumb ? `View ${isVideo ? "video" : "image"}` : undefined}
+                        className="group relative block h-12 w-16 overflow-hidden rounded-lg border border-admin-active/25 bg-black/70 transition hover:border-admin-accent hover:ring-2 hover:ring-admin-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-golden-classic disabled:cursor-default"
+                      >
                         {!isVideo && thumb ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -1145,12 +1155,25 @@ export default function AnnouncementsPage() {
                             alt=""
                             className="h-full w-full object-cover"
                           />
-                        ) : isVideo ? (
-                          <FilmIcon className="h-5 w-5 text-admin-accent-text" />
                         ) : (
-                          <ImageIcon className="h-5 w-5 text-muted-foreground" />
+                          <span className="flex h-full w-full items-center justify-center">
+                            {isVideo ? (
+                              <FilmIcon className="h-5 w-5 text-admin-accent-text" />
+                            ) : (
+                              <ImageIcon className="h-5 w-5 text-muted-foreground" />
+                            )}
+                          </span>
                         )}
-                      </div>
+                        {thumb && (
+                          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                            {isVideo ? (
+                              <PlayIcon className="h-5 w-5 fill-white text-white" />
+                            ) : (
+                              <EyeIcon className="h-5 w-5 text-white" />
+                            )}
+                          </span>
+                        )}
+                      </button>
                     </TableCell>
                     <TableCell>
                       <p className="font-medium text-admin-text">{a.title}</p>
@@ -1675,6 +1698,58 @@ export default function AnnouncementsPage() {
               </Button>
             </DialogFooter>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Media viewer (Preview column) ─────────────────────── */}
+      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
+        <DialogContent
+          className="sm:max-w-5xl p-0 gap-0 overflow-hidden"
+          aria-describedby={undefined}
+        >
+          {viewing && (
+            <>
+              <div className="flex items-center justify-center bg-black">
+                {viewing.media_type === "video" ? (
+                  // Unmounted when the viewer closes, so the video stops.
+                  <video
+                    key={viewing.announcement_id}
+                    src={resolveMediaUrl(viewing.media_url) ?? undefined}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="max-h-[75vh] w-full object-contain"
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={resolveMediaUrl(viewing.media_url) ?? undefined}
+                    alt={viewing.title}
+                    className="max-h-[75vh] w-full object-contain"
+                  />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-admin-border bg-admin-surface px-5 py-3">
+                <div className="min-w-0">
+                  <DialogTitle className="truncate text-base text-admin-heading">
+                    {viewing.title}
+                  </DialogTitle>
+                  <p className="mt-0.5 text-xs text-admin-muted">
+                    {viewing.media_type === "video"
+                      ? "Video · plays to the end"
+                      : `Image · ${viewing.duration_seconds}s on screen`}
+                    {" · "}
+                    {viewing.all_floors
+                      ? "All floors"
+                      : viewing.floors?.length
+                      ? viewing.floors.map((f) => f.name).join(", ")
+                      : "No floors"}
+                  </p>
+                </div>
+                <StatusPill status={viewing.status} />
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

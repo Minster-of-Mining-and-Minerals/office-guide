@@ -79,7 +79,9 @@ export default function PrivateLayout({
   const breadcrumb = pathname
     .split("/")
     .filter(Boolean)
-    .map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+    .map((item) => item.split("-")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" "));
   const title = breadcrumb.join(" / ");
 
   // Full-page spinner while the session is being resolved OR being

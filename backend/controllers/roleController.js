@@ -1,3 +1,4 @@
+const { beginAuditTransaction } = require("../utils/auditTransaction");
 // controllers/roleController.js
 const {
   Role,
@@ -10,7 +11,7 @@ const { Op } = require("sequelize");
 const { Sequelize } = require("sequelize");
 
 const createRole = async (req, res) => {
-  const t = await Role.sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { name, description, permission_ids } = req.body;
 
@@ -204,7 +205,7 @@ const getRoleById = async (req, res) => {
 };
 
 const updateRole = async (req, res) => {
-  const t = await Role.sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { id } = req.params;
     const { name, description, permission_ids } = req.body;
@@ -318,7 +319,7 @@ const updateRole = async (req, res) => {
 
 // Delete Role (Soft Delete)
 const deleteRole = async (req, res) => {
-  const t = await Role.sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { id } = req.params;
 

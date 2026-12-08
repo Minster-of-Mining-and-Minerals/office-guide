@@ -3,10 +3,15 @@
 set -e
 
 echo "⏳ Running database migrations..."
-if npx sequelize-cli db:migrate; then
-  echo "✅ Database migrations applied successfully."
-else
-  echo "⚠️ Migration warning: db:migrate exited with non-zero status"
+run_database_admin() {
+  if [ -n "${DB_MIGRATION_USERNAME:-}" ]; then
+    DB_USERNAME="$DB_MIGRATION_USERNAME" DB_PASSWORD="${DB_MIGRATION_PASSWORD:-}" npx sequelize-cli "$@"
+  else
+    npx sequelize-cli "$@"
+  fi
+}
+if [ "${RUN_DB_MIGRATIONS:-true}" = "true" ]; then
+  run_database_admin db:migrate
 fi
 
 if [ "$RUN_DB_SEEDERS" = "true" ]; then
@@ -14,7 +19,7 @@ if [ "$RUN_DB_SEEDERS" = "true" ]; then
   # what is missing, never delete), so existing admin edits are preserved
   # while a fresh database still gets floors, offices, roles and an admin.
   echo "🌱 Running database seeders..."
-  if npx sequelize-cli db:seed:all; then
+  if run_database_admin db:seed:all; then
     echo "✅ Database seeders applied successfully."
   else
     echo "⚠️ Seeder warning: db:seed:all exited with non-zero status"

@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protectIdentityWrite } = require("../middlewares/auditAccess");
+const identityWrite = protectIdentityWrite("users");
 const {
   createUser,
   getUsers,
@@ -139,7 +141,7 @@ router.get("/profile/me", authenticateToken, getProfile);
  *       201:
  *         description: User created
  */
-router.post("/", createUser);
+router.post("/", identityWrite, createUser);
 
 /**
  * @swagger
@@ -178,7 +180,7 @@ router.post("/", createUser);
  *       200:
  *         description: User updated
  */
-router.put("/:id", updateUser);
+router.put("/:id", identityWrite, updateUser);
 
 /**
  * @swagger
@@ -196,7 +198,7 @@ router.put("/:id", updateUser);
  *       200:
  *         description: User deactivated
  */
-router.delete("/:id", deleteUser);
+router.delete("/:id", identityWrite, deleteUser);
 
 /**
  * @swagger
@@ -223,7 +225,7 @@ router.delete("/:id", deleteUser);
  *       200:
  *         description: Status updated
  */
-router.patch("/:id/toggle-status", toggleUserActiveStatus);
+router.patch("/:id/toggle-status", identityWrite, toggleUserActiveStatus);
 
 /**
  * @swagger
@@ -241,6 +243,6 @@ router.patch("/:id/toggle-status", toggleUserActiveStatus);
  *       200:
  *         description: Password reset successfully
  */
-router.post("/:id/reset-password", resetUserPassword);
+router.post("/:id/reset-password", identityWrite, resetUserPassword);
 
 module.exports = router;

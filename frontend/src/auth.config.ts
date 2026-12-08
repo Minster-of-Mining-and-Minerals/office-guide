@@ -1,5 +1,6 @@
 import CredentialsProvider from "next-auth/providers/credentials";
 import { CredentialsSignin, type NextAuthConfig } from "next-auth";
+import { auditOriginHeaders } from "@/lib/auditOrigin";
 
 /**
  * Typed `CredentialsSignin` subclasses so the login page can distinguish
@@ -22,7 +23,7 @@ export default {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials) return null;
 
         const email = String(credentials.email ?? "").trim().toLowerCase();
@@ -36,7 +37,7 @@ export default {
               : "http://backend:4001/api");
           const res = await fetch(`${apiBase}/auth/login`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...auditOriginHeaders(request.headers) },
             body: JSON.stringify({ email, password }),
           });
 

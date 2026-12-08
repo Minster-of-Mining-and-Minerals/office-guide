@@ -40,7 +40,14 @@ import type {
 
 // ─── Display modes ──────────────────────────────────────────────────
 
-const DEFAULT_MODE: DisplayMode = { mode: "guide_only", rotation_seconds: 60 };
+const DEFAULT_MODE: DisplayMode = {
+  mode: "guide_only",
+  rotation_seconds: 60,
+  fallback_to_guide: true,
+};
+
+/** Missing means on (the server default). */
+const fallbackOn = (m: DisplayMode) => m.fallback_to_guide !== false;
 
 const MODE_INFO: Record<
   DisplayModeValue,
@@ -79,7 +86,8 @@ const rotationValid = (m: DisplayMode) =>
 /** Two configs differ in a way the kiosk would notice. */
 const modeDiffers = (a: DisplayMode, b: DisplayMode) =>
   a.mode !== b.mode ||
-  (a.mode === "both" && a.rotation_seconds !== b.rotation_seconds);
+  (a.mode === "both" && a.rotation_seconds !== b.rotation_seconds) ||
+  (a.mode !== "guide_only" && fallbackOn(a) !== fallbackOn(b));
 
 const floorShort = (n: number) => (n === 0 ? "G" : String(n));
 
@@ -363,6 +371,23 @@ export default function AppearancePage() {
                       >
                         <EyeIcon className="h-4 w-4" />
                       </button>
+                      {m.mode !== "guide_only" && (
+                        <label className="basis-full flex cursor-pointer items-start gap-2 pl-11 text-xs text-admin-muted">
+                          <input
+                            type="checkbox"
+                            checked={fallbackOn(m)}
+                            onChange={(e) =>
+                              setFloorMode(f.floor_id, { fallback_to_guide: e.target.checked })
+                            }
+                            className="mt-0.5 h-3.5 w-3.5 cursor-pointer accent-golden-dark"
+                          />
+                          <span>
+                            {m.mode === "both"
+                              ? "If this floor has no announcements, show only the office guide."
+                              : "If this floor has no announcements, show the office guide instead."}
+                          </span>
+                        </label>
+                      )}
                       {rotBad && (
                         <p className="basis-full text-[11px] text-admin-bad">
                           Enter between 5 and 3600 seconds.

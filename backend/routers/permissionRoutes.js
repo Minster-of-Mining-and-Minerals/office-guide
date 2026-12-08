@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protectIdentityWrite } = require("../middlewares/auditAccess");
+const identityWrite = protectIdentityWrite("permissions");
 const permissionController = require("../controllers/permissionController");
 
 /**
@@ -38,7 +40,7 @@ router.get("/", permissionController.getPermissions);
  *       200:
  *         description: Permission activated
  */
-router.put("/activate/:permission_id", permissionController.activatePermission);
+router.put("/activate/:permission_id", identityWrite, permissionController.activatePermission);
 
 /**
  * @swagger
@@ -59,6 +61,7 @@ router.put("/activate/:permission_id", permissionController.activatePermission);
  */
 router.put(
   "/deactivate/:permission_id",
+  identityWrite,
   permissionController.deactivatePermission
 );
 
@@ -79,6 +82,6 @@ router.put(
  *       200:
  *         description: Permission status toggled
  */
-router.put("/toggle/:permission_id", permissionController.togglePermission);
+router.put("/toggle/:permission_id", identityWrite, permissionController.togglePermission);
 
 module.exports = router;

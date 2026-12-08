@@ -19,6 +19,7 @@ import {
   Monitor,
   PanelLeftClose,
   PanelLeftOpen,
+  ClipboardList,
 } from "lucide-react";
 
 import {
@@ -47,6 +48,8 @@ import {
   type AdminThemePreference,
 } from "@/components/common/AdminThemeProvider";
 import { cn } from "@/lib/utils";
+import { useAuditLocale } from "@/i18n/audit";
+import { useGetAuditAccessQuery } from "@/redux/api/auditLogApi";
 
 /**
  * Navigation model
@@ -198,6 +201,8 @@ function CollapseButton() {
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const { t } = useAuditLocale();
+  const { data: auditPermissions } = useGetAuditAccessQuery(undefined, { refetchOnMountOrArgChange: true });
   const usersActive = pathname.startsWith("/users");
 
   return (
@@ -319,6 +324,19 @@ export function AppSidebar() {
                   </CollapsibleContent>
                 </SidebarMenuItem>
               </Collapsible>
+              {auditPermissions?.includes("audit:view") && <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/audit-logs"}
+                  tooltip={t("Audit Logs")}
+                  className={ITEM_CLASSES}
+                >
+                  <Link href="/audit-logs">
+                    <ClipboardList className="size-4 opacity-80" />
+                    <span className="group-data-[collapsible=icon]:hidden">{t("Audit Logs")}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

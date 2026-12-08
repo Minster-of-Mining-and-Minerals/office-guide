@@ -1,17 +1,7 @@
 "use strict";
 const { v4: uuidv4 } = require("uuid");
 
-/**
- * Resets the `permissions` table to only the resources the Office Guide
- * admin actually uses today. Any legacy issue-tracker permissions
- * (organizations, projects, issues, human_resources, etc.) or removed
- * features (`displays`, `announcements`, `signage:read`) are wiped.
- *
- * NOTE: the `permissions` table has a UNIQUE constraint on `resource` alone
- * (not the composite `(resource, action)`), so we keep exactly one row per
- * resource here. If the constraint is loosened later, fine-grained
- * (create/read/update/delete) rows can be added on top of this seed.
- */
+// Ensure the standard permissions exist without overwriting custom grants.
 const CURATED_PERMISSIONS = [
   { resource: "dashboard", action: "view" },
   { resource: "floors", action: "manage" },
@@ -31,7 +21,7 @@ module.exports = {
       await queryInterface.sequelize.query(
         `INSERT INTO permissions (permission_id, resource, action, is_active, created_at, updated_at)
          VALUES (:id, :resource, :action, true, :now, :now)
-         ON CONFLICT (resource) DO NOTHING`,
+         ON CONFLICT (resource, action) DO NOTHING`,
         { replacements: { id: uuidv4(), resource: p.resource, action: p.action, now } }
       );
     }
@@ -40,10 +30,6 @@ module.exports = {
   async down(queryInterface, Sequelize) {
     // Only remove the curated set on rollback — anything an operator added
     // manually stays put.
-    await queryInterface.bulkDelete("permissions", {
-      resource: {
-        [Sequelize.Op.in]: CURATED_PERMISSIONS.map((p) => p.resource),
-      },
-    });
+    await queryInterface.bulkDelete("permissions", { [Sequelize.Op.or]: CURATED_PERMISSIONS });
   },
 };

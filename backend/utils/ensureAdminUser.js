@@ -4,21 +4,19 @@ const { User, Role, UserType, UserRoles, Permission, RolePermission } = require(
 const bcrypt = require("bcrypt");
 const { v4: uuidv4 } = require("uuid");
 
-/**
- * Startup bootstrapper: makes sure the system is never left without a way
- * to log in. It creates the default admin (admin@gmail.com / password) with
- * Super Admin privileges ONLY when the users table is completely empty.
- *
- * It must NEVER modify existing users: this runs on every server start, and
- * resetting the admin's password/email here would undo changes made in the
- * admin panel (and re-open a known default password in production).
- */
+/** Provision the first administrator from deployment configuration. */
 async function ensureAdminUser() {
   try {
-    const adminEmail = "admin@gmail.com";
+    const adminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL;
+    const adminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
     const userCount = await User.count();
     if (userCount > 0) {
       return; // Users exist — never touch them.
+    }
+
+    if (!adminEmail || !adminPassword || adminPassword.length < 12) {
+      console.warn("No administrator exists. Configure BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD to provision one.");
+      return;
     }
 
     // 1. Ensure user type 'Admin' exists
@@ -65,10 +63,10 @@ async function ensureAdminUser() {
       user_id: uuidv4(),
       full_name: "System Administrator",
       email: adminEmail,
-      password: await bcrypt.hash("password", 10),
-      phone_number: "+251911000001",
+      password: await bcrypt.hash(adminPassword, 10),
+      phone_number: null,
       profile_image: null,
-      is_first_logged_in: false,
+      is_first_logged_in: true,
       is_active: true,
       user_type_id: adminType.user_type_id,
       password_changed_at: new Date(),

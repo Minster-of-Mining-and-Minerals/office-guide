@@ -1,5 +1,6 @@
+const { beginAuditTransaction, withAuditTransaction } = require("../utils/auditTransaction");
 const { Op } = require("sequelize");
-const { Office, Floor, sequelize } = require("../models");
+const { Office, Floor } = require("../models");
 const { getPagination, getPagingData } = require("../utils/pagination");
 const { emitSignageUpdate } = require("../utils/signageEvents");
 
@@ -123,7 +124,9 @@ const createOffice = async (req, res) => {
       req.body.display_order = (Number.isFinite(maxOrder) ? maxOrder : -1) + 1;
     }
 
-    const office = await Office.create(req.body);
+    const office = await withAuditTransaction(req, (transaction) =>
+      Office.create(req.body, { transaction })
+    );
     emitSignageUpdate(req, {
       entity: "office",
       action: "create",
@@ -175,7 +178,9 @@ const updateOffice = async (req, res) => {
       }
     }
 
-    await office.update({ ...req.body, updated_at: new Date() });
+    await withAuditTransaction(req, (transaction) =>
+      office.update({ ...req.body, updated_at: new Date() }, { transaction })
+    );
     emitSignageUpdate(req, {
       entity: "office",
       action: "update",
@@ -207,7 +212,7 @@ const deleteOffice = async (req, res) => {
       return res.status(404).json({ success: false, message: "Office not found." });
 
     const floor_id = office.floor_id;
-    await office.destroy();
+    await withAuditTransaction(req, (transaction) => office.destroy({ transaction }));
     emitSignageUpdate(req, {
       entity: "office",
       action: "delete",
@@ -224,7 +229,7 @@ const deleteOffice = async (req, res) => {
 };
 
 const reorderOffices = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { floor_id, ordered_ids } = req.body;
 

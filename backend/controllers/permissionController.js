@@ -1,3 +1,4 @@
+const { withAuditTransaction } = require("../utils/auditTransaction");
 const { Permission } = require("../models");
 
 // ====== Get all permissions ======
@@ -32,7 +33,9 @@ const activatePermission = async (req, res) => {
     }
 
     permission.is_active = true;
-    await permission.save();
+    await withAuditTransaction(req, (transaction) =>
+      permission.save({ transaction })
+    );
 
     res.status(200).json({
       success: true,
@@ -58,7 +61,9 @@ const deactivatePermission = async (req, res) => {
     }
 
     permission.is_active = false;
-    await permission.save();
+    await withAuditTransaction(req, (transaction) =>
+      permission.save({ transaction })
+    );
 
     res.status(200).json({
       success: true,
@@ -84,7 +89,9 @@ const togglePermission = async (req, res) => {
     }
 
     permission.is_active = !permission.is_active;
-    await permission.save();
+    await withAuditTransaction(req, (transaction) =>
+      permission.save({ transaction })
+    );
 
     res.status(200).json({
       success: true,

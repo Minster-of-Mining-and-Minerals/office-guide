@@ -1,35 +1,8 @@
 "use strict";
 
 /**
- * Reseeds users and roles with real, meaningful data for the
- * Ministry of Mining digital signage / office guide admin panel.
- *
- * NON-DESTRUCTIVE: this seeder runs on EVERY container start (see
- * docker-entrypoint.sh), so it never deletes or overwrites anything:
- *   - Roles are inserted only if no role with that name exists; the
- *     permissions of an existing role are left as the admin set them.
- *   - The default admin user is created only when the `users` table is
- *     completely empty (fresh database, or every user was deleted).
- *
- * Ensures four production-ready roles wired to the 7 curated
- * permissions in `permissions` (dashboard:view, floors:manage,
- * offices:manage, appearance:manage, users:manage, roles:manage,
- * permissions:manage):
- *
- *   1. Super Admin        — full access (all 7 permissions)
- *   2. Content Editor     — dashboard + floors + offices
- *   3. Appearance Manager — dashboard + appearance
- *   4. User Manager       — dashboard + users + roles + permissions
- *
- * Inserts one real admin user and assigns them Super Admin:
- *
- *   - Email:    admin@gmail.com
- *   - Password: password  (dev default — matches the createUser controller)
- *   - Type:     Admin (from the earlier user_types seed)
- *   - is_first_logged_in: false (log straight in — the seeded
- *     password is known and safe for internal use)
- *
- * Idempotent: safe to run any number of times.
+ * Provision the standard roles and the configured first administrator.
+ * Existing users and role assignments are preserved.
  */
 
 const { v4: uuidv4 } = require("uuid");
@@ -49,6 +22,8 @@ const ROLE_DEFINITIONS = [
       "users:manage",
       "roles:manage",
       "permissions:manage",
+      "audit:view", "audit:view_all", "audit:view_security", "audit:view_sensitive",
+      "audit:export", "audit:manage_alerts", "audit:manage_retention",
     ],
   },
   {
@@ -76,16 +51,8 @@ const ROLE_DEFINITIONS = [
   },
 ];
 
-/** Sensible default admin identity for internal QA / demo. */
 const ADMIN_USER = {
   full_name: "System Administrator",
-  email: "admin@gmail.com",
-  phone_number: "+251911000001",
-  // Plaintext password — hashed with bcrypt (cost 10) at insert time.
-  // Matches the dev default used by the createUser controller so any
-  // user created through the admin UI also has `password` as their
-  // temp password. Change this before any production deploy.
-  plaintextPassword: "password",
   roleName: "Super Admin",
   userTypeName: "Admin",
 };
@@ -172,17 +139,21 @@ module.exports = {
       return;
     }
 
-    const passwordHash = await bcrypt.hash(ADMIN_USER.plaintextPassword, 10);
+    if (!process.env.BOOTSTRAP_ADMIN_EMAIL || (process.env.BOOTSTRAP_ADMIN_PASSWORD || "").length < 12) {
+      console.log("Admin seed skipped until bootstrap credentials are configured.");
+      return;
+    }
+    const passwordHash = await bcrypt.hash(process.env.BOOTSTRAP_ADMIN_PASSWORD, 10);
     const adminUserId = uuidv4();
     await queryInterface.bulkInsert("users", [
       {
         user_id: adminUserId,
         full_name: ADMIN_USER.full_name,
-        email: ADMIN_USER.email,
+        email: process.env.BOOTSTRAP_ADMIN_EMAIL,
         password: passwordHash,
-        phone_number: ADMIN_USER.phone_number,
+        phone_number: null,
         profile_image: null,
-        is_first_logged_in: false,
+        is_first_logged_in: true,
         last_login_at: null,
         password_changed_at: now,
         is_active: true,
@@ -204,7 +175,7 @@ module.exports = {
         updated_at: now,
       },
     ]);
-    console.log(`Admin seed: created default admin ${ADMIN_USER.email}.`);
+    console.log("Admin seed: configured administrator created.");
   },
 
   async down(queryInterface) {

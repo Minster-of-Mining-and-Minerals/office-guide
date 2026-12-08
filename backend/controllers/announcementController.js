@@ -1,3 +1,4 @@
+const { beginAuditTransaction, withAuditTransaction } = require("../utils/auditTransaction");
 const { Op } = require("sequelize");
 const fs = require("fs");
 const path = require("path");
@@ -372,7 +373,7 @@ const createAnnouncement = async (req, res) => {
     const maxOrder = await Announcement.max("display_order");
     const displayOrder = (Number.isFinite(maxOrder) ? maxOrder : -1) + 1;
 
-    const t = await sequelize.transaction();
+    const t = await beginAuditTransaction(req);
     let row;
     try {
       row = await Announcement.create({
@@ -508,7 +509,7 @@ const updateAnnouncement = async (req, res) => {
     }
 
     row.updated_at = new Date();
-    const t = await sequelize.transaction();
+    const t = await beginAuditTransaction(req);
     try {
       await row.save({ transaction: t });
       if (floorInput) await saveFloors(row.announcement_id, floorInput, t);
@@ -552,7 +553,7 @@ const updateAnnouncement = async (req, res) => {
  * PATCH /api/announcements/reorder
  */
 const reorderAnnouncements = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await beginAuditTransaction(req);
   try {
     const { ordered_ids } = req.body || {};
     if (!Array.isArray(ordered_ids) || ordered_ids.length === 0) {
@@ -630,9 +631,11 @@ const bulkSetVisibility = async (req, res) => {
       });
     }
 
-    const [affected] = await Announcement.update(
-      { is_visible, updated_at: new Date() },
-      { where: { announcement_id: ids } }
+    const [affected] = await withAuditTransaction(req, (transaction) =>
+      Announcement.update(
+        { is_visible, updated_at: new Date() },
+        { where: { announcement_id: ids }, transaction }
+      )
     );
 
     emitSignageUpdate(req, {
@@ -668,7 +671,7 @@ const deleteAnnouncement = async (req, res) => {
     }
 
     const url = row.media_url;
-    await row.destroy();
+    await withAuditTransaction(req, (transaction) => row.destroy({ transaction }));
     safeUnlink(url);
 
     emitSignageUpdate(req, {

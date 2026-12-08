@@ -1,3 +1,4 @@
+const { withAuditTransaction } = require("../utils/auditTransaction");
 const { Op } = require("sequelize");
 const { Floor, Office } = require("../models");
 const { getPagination, getPagingData } = require("../utils/pagination");
@@ -77,7 +78,9 @@ const getFloor = async (req, res) => {
 
 const createFloor = async (req, res) => {
   try {
-    const floor = await Floor.create(req.body);
+    const floor = await withAuditTransaction(req, (transaction) =>
+      Floor.create(req.body, { transaction })
+    );
     emitSignageUpdate(req, { entity: "floor", action: "create", id: floor.floor_id });
     return res.status(201).json({
       success: true,
@@ -103,7 +106,9 @@ const updateFloor = async (req, res) => {
     if (!floor)
       return res.status(404).json({ success: false, message: "Floor not found." });
 
-    await floor.update({ ...req.body, updated_at: new Date() });
+    await withAuditTransaction(req, (transaction) =>
+      floor.update({ ...req.body, updated_at: new Date() }, { transaction })
+    );
     emitSignageUpdate(req, { entity: "floor", action: "update", id: floor.floor_id });
     return res.status(200).json({
       success: true,
@@ -138,7 +143,7 @@ const deleteFloor = async (req, res) => {
       });
     }
 
-    await floor.destroy();
+    await withAuditTransaction(req, (transaction) => floor.destroy({ transaction }));
     emitSignageUpdate(req, { entity: "floor", action: "delete", id });
     return res.status(200).json({
       success: true,
