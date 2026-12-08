@@ -147,3 +147,32 @@
 @media (prefers-reduced-motion: reduce) {
   .input, .btn { transition: none; }
 }
+
+/* ── Forgot password notice ── */
+.notice { display: grid; gap: 18px; width: 100%; }
+.noticeIcon {
+  width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+  background: rgba(245, 197, 24, 0.12); border: 1px solid rgba(245, 197, 24, 0.3); color: var(--gold);
+}
+.noticeText { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: step; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: var(--text); }
+.steps li::before {
+  counter-increment: step; content: counter(step);
+  flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; color: var(--gold-ink); background: var(--gold-grad);
+}
+.btnLink { text-decoration: none; }
+
+@media (max-height: 680px) {
+  .notice { gap: 14px; }
+  .noticeIcon { width: 44px; height: 44px; }
+  .noticeText { font-size: 14px; }
+}
+@media (max-height: 580px) {
+  .noticeIcon { display: none; }
+  .steps { gap: 8px; }
+}
+@media (max-height: 480px) {
+  .noticeText { display: none; }
+}
