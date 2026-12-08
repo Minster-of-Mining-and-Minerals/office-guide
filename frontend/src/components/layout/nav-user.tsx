@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { LogOut, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -12,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { performLogout } from "@/utils/logout";
 
 interface NavUserProps {
@@ -23,16 +25,16 @@ interface NavUserProps {
 }
 
 /**
- * Header profile dropdown. Kept intentionally minimal — logout is a
- * single `onClick` that hands off to the shared `performLogout()`
- * utility (which wipes storage + cookies then calls `signOut` with a
- * hard navigation). No `onSelect` / `preventDefault` / spinner state:
- * the browser navigation happens fast enough that the extra chrome
- * just gets in the way and, if it fails to fire, hides the fact that
- * signOut never navigated.
+ * Header profile dropdown. "Log out" first asks for confirmation in a
+ * modal; confirming hands off to the shared `performLogout()` utility
+ * (which wipes storage + cookies then calls `signOut` with a hard
+ * navigation). The modal is opened after the menu has closed, so Radix
+ * does not leave `pointer-events: none` on the page.
  */
 export function NavUser({ user }: NavUserProps) {
   const router = useRouter();
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const initials = user.name
     .split(" ")
@@ -42,6 +44,7 @@ export function NavUser({ user }: NavUserProps) {
     .slice(0, 2);
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     await performLogout("/login");
   };
 
@@ -50,6 +53,7 @@ export function NavUser({ user }: NavUserProps) {
   };
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-2 rounded-lg p-2 hover:bg-accent focus:outline-none">
@@ -92,7 +96,8 @@ export function NavUser({ user }: NavUserProps) {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onClick={handleLogout}
+          // Let the menu close first, then open the confirmation.
+          onSelect={() => setTimeout(() => setConfirmLogout(true), 0)}
           className="text-destructive focus:text-destructive"
         >
           <LogOut className="mr-2 h-4 w-4" />
@@ -100,5 +105,18 @@ export function NavUser({ user }: NavUserProps) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <ConfirmDialog
+      open={confirmLogout}
+      onOpenChange={(o) => !loggingOut && setConfirmLogout(o)}
+      title="Log out?"
+      description="You will be signed out of the admin panel. Any changes you have not saved will be lost."
+      confirmLabel="Log out"
+      cancelLabel="Stay signed in"
+      destructive
+      loading={loggingOut}
+      onConfirm={handleLogout}
+    />
+    </>
   );
 }
