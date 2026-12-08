@@ -31,13 +31,16 @@ export interface AnnouncementFormValues {
 }
 
 /**
- * Convert plain object → FormData. Nulls / undefined values are stripped so
- * a PATCH with only `{ is_visible: true }` doesn't accidentally clear the
- * other fields on the server.
+ * Convert plain object → FormData. Omitted dates stay unchanged on update.
+ * Explicitly cleared dates are sent as empty fields.
  */
 function toFormData(values: AnnouncementFormValues): FormData {
   const fd = new FormData();
   for (const [key, val] of Object.entries(values)) {
+    if (val === null && (key === "start_date" || key === "end_date")) {
+      fd.append(key, "");
+      continue;
+    }
     if (val === undefined || val === null) continue;
     if (key === "media" && val instanceof File) {
       fd.append("media", val);

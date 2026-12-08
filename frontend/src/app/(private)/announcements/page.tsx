@@ -167,26 +167,21 @@ function humanFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 function formatScheduleWindow(a: Announcement): string {
   const s = a.start_date ? new Date(a.start_date) : null;
   const e = a.end_date ? new Date(a.end_date) : null;
-  if (!s && !e) return "Always on";
-  const fmt = (d: Date) =>
-    d.toLocaleDateString(undefined, {
-      month: "short",
-      day: "2-digit",
-      year: "numeric",
-    });
+  if (!s && !e) return "No date limits";
+  const fmt = dateTimeFormat.format;
   if (s && e) return `${fmt(s)} – ${fmt(e)}`;
   if (s) return `From ${fmt(s)}`;
   if (e) return `Until ${fmt(e)}`;
   return "";
 }
-
-const dateAddedFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 /** Turn an ISO string from the API into a `<input type="datetime-local">`-friendly value. */
 function toLocalInput(iso: string | null): string {
@@ -1199,7 +1194,7 @@ export default function AnnouncementsPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {dateAdded && Number.isFinite(dateAdded.getTime()) ? (
-                        <time dateTime={a.created_at}>{dateAddedFormat.format(dateAdded)}</time>
+                        <time dateTime={a.created_at}>{dateTimeFormat.format(dateAdded)}</time>
                       ) : (
                         "—"
                       )}
@@ -1482,7 +1477,7 @@ export default function AnnouncementsPage() {
                     <div>
                       <Label className="text-xs font-medium text-admin-text">Visible</Label>
                       <p className="text-[11px] text-muted-foreground">
-                        Off = hidden from every kiosk, kept as a template.
+                        Turn on to let kiosks play this announcement during its schedule.
                       </p>
                     </div>
                     <Switch
