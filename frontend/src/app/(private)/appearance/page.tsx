@@ -86,7 +86,7 @@ const rotationValid = (m: DisplayMode) =>
 /** Two configs differ in a way the kiosk would notice. */
 const modeDiffers = (a: DisplayMode, b: DisplayMode) =>
   a.mode !== b.mode ||
-  (a.mode === "both" && a.rotation_seconds !== b.rotation_seconds) ||
+  a.rotation_seconds !== b.rotation_seconds ||
   (a.mode !== "guide_only" && fallbackOn(a) !== fallbackOn(b));
 
 const floorShort = (n: number) => (n === 0 ? "G" : String(n));
@@ -111,10 +111,24 @@ export default function AppearancePage() {
 
   const [previewFloorId, setPreviewFloorId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  // "Guide time for all floors" box (seconds, as typed).
+  const [allRotation, setAllRotation] = useState("");
 
   useEffect(() => {
     if (serverModes) setDraftModes(serverModes);
   }, [serverModes]);
+
+  // Start the "all floors" box at the time most floors already use.
+  useEffect(() => {
+    if (!serverModes || !floors.length || allRotation !== "") return;
+    const counts = new Map<number, number>();
+    for (const f of floors) {
+      const r = (serverModes[f.floor_id] ?? DEFAULT_MODE).rotation_seconds;
+      counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+    const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    setAllRotation(String(common ?? DEFAULT_MODE.rotation_seconds));
+  }, [serverModes, floors, allRotation]);
 
   useEffect(() => {
     if (!previewFloorId && floors.length) setPreviewFloorId(floors[0].floor_id);
@@ -137,6 +151,25 @@ export default function AppearancePage() {
       }
       return next;
     });
+
+  const allRotationNum = Number.parseInt(allRotation, 10);
+  const allRotationValid =
+    /^\d+$/.test(allRotation.trim()) && allRotationNum >= 5 && allRotationNum <= 3600;
+
+  /** Same guide time on every floor; floors can still be changed one by one afterwards. */
+  const applyRotationToAll = () => {
+    if (!allRotationValid) return;
+    setDraftModes((prev) => {
+      const next = { ...prev };
+      for (const f of floors) {
+        next[f.floor_id] = {
+          ...(prev[f.floor_id] ?? savedMode(f.floor_id)),
+          rotation_seconds: allRotationNum,
+        };
+      }
+      return next;
+    });
+  };
 
   // ── dirty / validity ──
   const changedFloorIds = floors
@@ -257,6 +290,7 @@ export default function AppearancePage() {
                   Click the eye to show a floor in the preview.
                 </p>
               </div>
+              <div className="flex flex-col items-end gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs text-admin-muted whitespace-nowrap">
                   Set all floors
@@ -276,6 +310,59 @@ export default function AppearancePage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="all-floors-rotation"
+                  className="text-xs text-admin-muted whitespace-nowrap"
+                  title="How long the office guide shows before announcements, on floors set to Both"
+                >
+                  Guide time for all floors
+                </label>
+                <Input
+                  id="all-floors-rotation"
+                  type="number"
+                  min={5}
+                  max={3600}
+                  inputMode="numeric"
+                  value={allRotation}
+                  onChange={(e) => setAllRotation(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      applyRotationToAll();
+                    }
+                  }}
+                  aria-invalid={allRotation !== "" && !allRotationValid}
+                  aria-describedby="all-floors-rotation-help"
+                  className={cn(
+                    "h-9 w-20 tabular-nums",
+                    allRotation !== "" && !allRotationValid && "border-red-500 focus-visible:ring-red-500"
+                  )}
+                />
+                <span className="text-xs text-admin-muted">s</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={applyRotationToAll}
+                  disabled={!allRotationValid || floors.length === 0}
+                  className="h-9"
+                >
+                  Apply to all
+                </Button>
+              </div>
+              <p
+                id="all-floors-rotation-help"
+                className={cn(
+                  "text-[11px]",
+                  allRotation !== "" && !allRotationValid ? "text-admin-bad" : "text-admin-faint"
+                )}
+              >
+                {allRotation !== "" && !allRotationValid
+                  ? "Enter between 5 and 3600 seconds."
+                  : "Used on floors set to \u201cBoth, alternating\u201d. Save to apply."}
+              </p>
               </div>
             </div>
 
