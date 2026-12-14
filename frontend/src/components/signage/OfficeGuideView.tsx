@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   ArrowUpIcon,
@@ -91,18 +91,26 @@ export function OfficeGuideView({
     initialFloor ?? null
   );
 
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  // After a minute without use, go back to the start: clear the search and
+  // floor, and leave the search field so the on-screen keyboard closes.
   useEffect(() => {
     const isDefault =
-      selectedFloor === (initialFloor ?? null) && search === "";
+      selectedFloor === (initialFloor ?? null) &&
+      search === "" &&
+      !searchFocused;
     if (isDefault) return;
 
     const id = setTimeout(() => {
       setSelectedFloor(initialFloor ?? null);
       setSearch("");
+      searchRef.current?.blur();
     }, 60_000);
 
     return () => clearTimeout(id);
-  }, [selectedFloor, search, initialFloor]);
+  }, [selectedFloor, search, searchFocused, initialFloor]);
 
   const now = useLiveClock(data?.server_time);
 
@@ -252,13 +260,16 @@ export function OfficeGuideView({
           <div className="mt-10 max-w-3xl mx-auto">
             <div className="relative">
               <SearchIcon className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+              {/* No autoFocus: it opens the on-screen keyboard on kiosks. */}
               <input
+                ref={searchRef}
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("searchPlaceholder")}
                 className="w-full h-14 pl-14 pr-14 rounded-2xl bg-white text-foreground text-base shadow-2xl shadow-black/20 border border-white/40 focus:outline-none focus:ring-4 focus:ring-golden-classic/40 placeholder:text-muted-foreground"
-                autoFocus
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
               />
               {search && (
                 <button

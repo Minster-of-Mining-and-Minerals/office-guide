@@ -26,6 +26,7 @@ const PUBLIC_PATHS = new Set<string>([
   "/",
   "/login",
   "/forgot-password",
+  "/kiosk-version",
 ]);
 
 function isPublicPath(pathname: string): boolean {

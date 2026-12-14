@@ -7,6 +7,7 @@ import { Loader2Icon } from "lucide-react";
 
 import { OfficeGuideView } from "@/components/signage/OfficeGuideView";
 import { AnnouncementCarousel } from "@/components/signage/AnnouncementCarousel";
+import { useReloadOnNewVersion } from "@/components/signage/useReloadOnNewVersion";
 import { useGetPublicDisplayModeQuery } from "@/redux/api/displayModeApi";
 import { useGetPublicAnnouncementsQuery } from "@/redux/api/announcementApi";
 import { useGetAllFloorsQuery } from "@/redux/api/floorApi";
@@ -15,6 +16,7 @@ import type { Floor } from "@/redux/types/signage";
 
 export function PublicKiosk({ initialFloor }: { initialFloor?: number }) {
   const dispatch = useDispatch();
+  useReloadOnNewVersion();
   const { data: floorsData, isLoading: isLoadingFloors } = useGetAllFloorsQuery();
   const floorId = useMemo(() => {
     if (initialFloor === undefined || !floorsData) return undefined;
@@ -96,7 +98,8 @@ export function PublicKiosk({ initialFloor }: { initialFloor?: number }) {
 /**
  * "Announcements" only. When the floor has nothing to play and
  * fallbackToGuide is on, show the office guide instead of the empty
- * "No announcements" screen; switch back as soon as one is available
+ * "No announcements" screen. "Nothing to play" includes a list that is still
+ * loading or failed to load. Switch back as soon as one is available
  * (live updates + the one-minute re-check keep the list fresh).
  */
 function AnnouncementsOnly({
@@ -116,7 +119,7 @@ function AnnouncementsOnly({
   const playableCount = (annData?.announcements ?? []).filter(
     (a) => a.media_url && a.media_type
   ).length;
-  if (fallbackToGuide && annData !== undefined && playableCount === 0) {
+  if (fallbackToGuide && playableCount === 0) {
     return <OfficeGuideView initialFloor={initialFloor} />;
   }
   return <AnnouncementCarousel floorId={floorId} />;
@@ -126,7 +129,7 @@ function AnnouncementsOnly({
  * "Both, alternating": office guide for `rotationSeconds`, then one pass of
  * the announcement carousel, then back to the guide.
  *
- * When the floor has nothing to play:
+ * When the floor has nothing to play (empty, still loading or failed to load):
  *   - fallbackToGuide (default): stay on the office guide and check again
  *     each time the guide timer ends, so new announcements start by themselves.
  *   - otherwise: show the carousel's "No announcements" screen for one
@@ -153,20 +156,17 @@ function BothModeSwitcher({
     floorId ? { floor_id: floorId } : undefined,
     { pollingInterval: 60_000, refetchOnMountOrArgChange: true }
   );
-  const loaded = annData !== undefined;
   const playableCount = (annData?.announcements ?? []).filter(
     (a) => a.media_url && a.media_type
   ).length;
   const playableRef = useRef(playableCount);
   playableRef.current = playableCount;
-  const loadedRef = useRef(loaded);
-  loadedRef.current = loaded;
 
   useEffect(() => {
     if (showing !== "guide") return;
     if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
     guideTimerRef.current = setTimeout(() => {
-      if (fallbackToGuide && loadedRef.current && playableRef.current === 0) {
+      if (fallbackToGuide && playableRef.current === 0) {
         setGuideRound((n) => n + 1); // nothing to play: stay on the guide
       } else {
         setShowing("announcements");
@@ -182,20 +182,22 @@ function BothModeSwitcher({
 
   // On the carousel with nothing to play (e.g. the last one just ended).
   useEffect(() => {
-    if (showing !== "announcements" || !loaded || playableCount > 0) return;
+    if (showing !== "announcements" || playableCount > 0) return;
     if (fallbackToGuide) {
       setShowing("guide");
       return;
     }
     const t = setTimeout(() => setShowing("guide"), rotationSeconds * 1000);
     return () => clearTimeout(t);
-  }, [showing, loaded, playableCount, fallbackToGuide, rotationSeconds]);
+  }, [showing, playableCount, fallbackToGuide, rotationSeconds]);
 
   const handleCycleComplete = useCallback(() => {
     setShowing("guide");
   }, []);
 
-  if (showing === "announcements") {
+  // Checked here too, so the empty screen never flashes before the effect runs.
+  const stayOnGuide = fallbackToGuide && playableCount === 0;
+  if (showing === "announcements" && !stayOnGuide) {
     return <AnnouncementCarousel onCycleComplete={handleCycleComplete} floorId={floorId} />;
   }
   return <OfficeGuideView initialFloor={initialFloor} />;

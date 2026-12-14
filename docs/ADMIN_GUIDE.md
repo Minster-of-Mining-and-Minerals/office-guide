@@ -89,6 +89,9 @@ Open **Display**. Each floor has its own setting:
 1. Use **Set all floors** to give every floor the same mode,
    **or** change the mode only on the floors you want.
 2. For **Both, alternating**, set **Guide for … s** (how long the office guide stays before the announcements).
+   - **Same time on every floor:** type the seconds (5 to 3600) in **Guide time for all floors**
+     at the top, then click **Apply to all** (or press Enter). Every floor gets that time;
+     you can still change one floor afterwards. Nothing changes until you click **Save floor settings**.
 3. For **Both, alternating** and **Announcements**, a checkbox under the floor
    decides what happens when the floor has **nothing to play**: no announcements
    for it, all hidden, or all past their end date. It is ticked by default.
@@ -108,6 +111,8 @@ Open **Display**. Each floor has its own setting:
 5. Click **Save floor settings**. Changed floors have a yellow mark until you save.
 
 ![Display: setting the 2nd Floor to Both](admin-guide/how-display-1-set.png)
+
+![Display: "Guide time for all floors" set to 45 s and applied to every floor](admin-guide/how-display-alltime.png)
 
 ![Display: the "no announcements" option; the preview shows "office guide only"](admin-guide/how-display-fallback.png)
 
